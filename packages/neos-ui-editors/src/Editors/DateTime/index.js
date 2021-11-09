@@ -1,7 +1,8 @@
-import React, {PureComponent} from 'react';
+import React, {Component} from 'react';
 import PropTypes from 'prop-types';
 import DateInput from '@neos-project/react-ui-components/src/DateInput/';
-import moment from 'moment';
+import backend from '@neos-project/neos-ui-backend-connector';
+import moment, {isMoment} from 'moment-timezone';
 import {neos} from '@neos-project/neos-ui-decorators';
 import convertPhpDateFormatToMoment, {hasDateFormat, hasTimeFormat} from './helpers';
 import {connect} from 'react-redux';
@@ -10,10 +11,26 @@ import {$transform, $get} from 'plow-js';
 @neos(globalRegistry => ({
     i18nRegistry: globalRegistry.get('i18n')
 }))
-@connect($transform({
-    interfaceLanguage: $get('user.preferences.interfaceLanguage')
-}))
-class DateTime extends PureComponent {
+
+/*
+$transform({
+    interfaceLanguage: $get('user.preferences.interfaceLanguage'),
+    preferredTimezone: $get('user.preferences.timezone')
+})
+ */
+
+@connect(state => {
+    console.log(state.user);
+    const interfaceLanguage = state.user.preferences.interfaceLanguage;
+    const preferredTimezone = state.user.preferences.timezone;
+    return {
+        interfaceLanguage,
+        preferredTimezone
+    };
+})
+class DateTime extends Component {
+    state = {selectedTimezone: null}
+
     static propTypes = {
         value: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
         commit: PropTypes.func.isRequired,
@@ -26,24 +43,52 @@ class DateTime extends PureComponent {
         }),
         id: PropTypes.string,
         i18nRegistry: PropTypes.object,
-        interfaceLanguage: PropTypes.string
+        interfaceLanguage: PropTypes.string,
+        preferredTimezone: PropTypes.string
     }
+
+    hasTimezoneSupport = () => {
+        const {
+            options
+        } = this.props;
+        return !!$get('timezoneSupport', options);
+    }
+
+    decideDisplayTimezone = () => {
+        const {
+            preferredTimezone
+        } = this.props;
+        console.log(preferredTimezone);
+        if (!this.hasTimezoneSupport()) {
+            return 'UTC';
+        }
+        return this.state.selectedTimezone || (preferredTimezone || moment.tz.guess());
+    }
+
+    onTimezoneChange = selectedTimezone => {
+        const {setUserPreferences} = backend.get().endpoints;
+        setUserPreferences('timezone', selectedTimezone);
+        this.setState({
+            selectedTimezone
+        });
+    }
+
+    onChange = date => {
+        const momentObject = date && (isMoment(date) ? date : moment(date));
+        this.props.commit(momentObject ? momentObject.format('YYYY-MM-DDTHH:mm:ssZ') : '');
+    };
 
     render() {
         const {
             id,
             className,
             value,
-            commit,
             options,
             i18nRegistry,
             interfaceLanguage
         } = this.props;
-        const mappedValue = (typeof value === 'string' && value.length) ? moment(value).toDate() : (value || undefined);
-
-        const onChange = date => {
-            commit(date ? moment(date).format('YYYY-MM-DDTHH:mm:ssZ') : '');
-        };
+        const mappedValue = (typeof value === 'string' && value.length) ? moment(value).utc().toDate() : (value || undefined);
+        const timezoneSupport = this.hasTimezoneSupport();
 
         const timeConstraints = Object.assign({
             minutes: {
@@ -56,7 +101,7 @@ class DateTime extends PureComponent {
                 id={id}
                 className={className}
                 value={mappedValue}
-                onChange={onChange}
+                onChange={this.onChange}
                 labelFormat={convertPhpDateFormatToMoment(options.format)}
                 dateOnly={!hasTimeFormat(options.format)}
                 timeOnly={!hasDateFormat(options.format)}
@@ -66,6 +111,9 @@ class DateTime extends PureComponent {
                 locale={interfaceLanguage}
                 disabled={options.disabled}
                 timeConstraints={timeConstraints}
+                timezoneSupport={timezoneSupport}
+                displayTimezone={this.decideDisplayTimezone()}
+                onDisplayTimezoneChange={this.onTimezoneChange}
                 />
         );
     }

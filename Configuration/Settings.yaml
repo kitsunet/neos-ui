@@ -178,8 +178,7 @@ Neos:
             lastName: '${q(user).property(''name.lastName'')}'
             otherName: '${q(user).property(''name.otherName'')}'
             fullName: '${q(user).property(''name.fullName'')}'
-          preferences:
-            interfaceLanguage: '${q(user).property(''preferences.interfaceLanguage'')}'
+          preferences: '${q(user).property(''preferences.preferences'')}'
           settings:
             isAutoPublishingEnabled: false
             targetWorkspace: 'live'

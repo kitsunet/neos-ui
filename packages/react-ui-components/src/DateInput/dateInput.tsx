@@ -1,15 +1,17 @@
 import React, {PureComponent} from 'react';
 import enhanceWithClickOutside from '../enhanceWithClickOutside/index';
-import moment, {Moment, isMoment} from 'moment';
+import moment, {Moment, isMoment} from 'moment-timezone';
 import mergeClassNames from 'classnames';
 // @ts-ignore missing typings - we can not update due to a know issue with firefox (https://github.com/neos/neos-ui/pull/1874)
 import Collapse from 'react-collapse';
 import DatePicker, {TimeConstraints} from 'react-datetime';
 
 import {PickDefaultProps} from '../../types';
-import Button from '../Button';
-import Icon from '../Icon';
 
+// @ts-ignore
+import {Button, SelectBox, Icon} from '@neos-project/react-ui-components';
+// @ts-ignore
+import SingleLineOption from '../SelectBox_Option_SingleLine';
 
 export interface DateInputProps {
     /**
@@ -79,12 +81,18 @@ export interface DateInputProps {
     /**
      * The changehandler to call when the date changes.
      */
-    readonly onChange: (date: Date | null) => void;
+    readonly onChange: (date: Date | null) => void;
 
     /**
      * An optional theme using tremr
      */
     readonly theme?: DateInputTheme;
+
+    readonly timezoneSupport?: boolean;
+
+    readonly displayTimezone?: string;
+
+    readonly onDisplayTimezoneChange?: (selectedTimezone: string) => void;
 }
 
 interface DateInputTheme {
@@ -101,8 +109,9 @@ interface DateInputTheme {
     'selectTodayBtn': string;
 }
 
-const defaultProps: PickDefaultProps<DateInputProps, 'labelFormat' | 'timeConstraints'> = {
-    labelFormat: 'DD-MM-YYYY hh:mm',
+const defaultProps: PickDefaultProps<DateInputProps, 'labelFormat' | 'timezoneSupport' | 'timeConstraints'> = {
+    labelFormat: 'DD-MM-YYYY hh:mm z',
+    timezoneSupport: false,
     timeConstraints: {
         minutes: {
             min: 0,
@@ -114,12 +123,14 @@ const defaultProps: PickDefaultProps<DateInputProps, 'labelFormat' | 'timeConst
 
 interface DateInputState {
     readonly isOpen: boolean;
-    readonly transientDate: Date | null; // TODO do we have a breaking change when we use 'undefined' in favor of 'null'?
+    readonly transientDate: Moment | null; // TODO do we have a breaking change when we use 'undefined' in favor of 'null'?
+    readonly selectedTimezone: string | null
 }
 
 const initialState: DateInputState = {
     isOpen: false,
-    transientDate: null
+    transientDate: null,
+    selectedTimezone: null
 };
 
 export class DateInput extends PureComponent<DateInputProps, DateInputState> {
@@ -139,10 +150,14 @@ export class DateInput extends PureComponent<DateInputProps, DateInputState> {
             dateOnly,
             timeOnly,
             locale,
-            disabled
+            disabled,
+            timezoneSupport,
+            displayTimezone
         } = this.props;
-        const selectedDate = value ? moment(value).format(labelFormat) : '';
-
+        const incomingValueMoment = value ? moment(value) : undefined;
+        const editedValue = this.state.transientDate ? this.state.transientDate : incomingValueMoment;
+        // const editedValueInTimezone = (displayTimezone && editedValue) ? editedValue.tz(displayTimezone) : editedValue;
+        const displayedDate = (editedValue && displayTimezone) ? moment(editedValue).tz(displayTimezone).format(labelFormat) : '';
         const wrapper = mergeClassNames(
             theme!.wrapper,
             {
@@ -194,7 +209,7 @@ export class DateInput extends PureComponent<DateInputProps, DateInputState> {
                             type="datetime"
                             placeholder={placeholder}
                             className={theme!.calendarFakeInput}
-                            value={selectedDate}
+                            value={displayedDate}
                             readOnly={true}
                         />
                     </div>
@@ -214,24 +229,50 @@ export class DateInput extends PureComponent<DateInputProps, DateInputState> {
                     </button>
                     <DatePicker
                         open={true}
-                        defaultValue={value}
+                        defaultValue={editedValue}
                         dateFormat={!timeOnly}
                         utc={dateOnly}
+                        displayTimeZone={displayTimezone}
                         locale={locale}
-                        timeFormat={!dateOnly}
-                        onChange={this.handleChange}
+                        timeFormat={!dateOnly && 'HH:mm z'}
+                        onChange={(changedValue) => this.handleChange(changedValue)}
                         timeConstraints={this.props.timeConstraints}
                     />
+                    {timezoneSupport &&
+                        <div>{this.renderTimezoneSelector(displayTimezone ?? '')}</div>
+                    }
                     <Button
                         onClick={this.handleApply}
                         className={theme!.applyBtn}
                         style="brand"
+                        disabled={(this.state.transientDate && editedValue) ? this.state.transientDate.format(labelFormat) !== editedValue.format(labelFormat) : false}
                     >
                         {applyLabel}
                     </Button>
                 </Collapse>
             </div>
         );
+    }
+
+    private readonly renderTimezoneSelector = (timezone: string) => {
+        const mappedOptions = moment.tz.names().map((timezoneName) => {
+                return {label: timezoneName, disabled: false, icon: ''};
+        });
+
+        // @ts-ignore
+        return <SelectBox
+            displayLoadingIndicator={false}
+            options={mappedOptions}
+            optionValueField="label"
+            ListPreviewElement={SingleLineOption}
+            value={timezone}
+            allowEmpty={false}
+            displaySearchBox={false}
+            threshold={0}
+            onValueChange={this.props.onDisplayTimezoneChange}
+        />
+        // const timezoneOptions = moment.tz.names().map((timezoneName) => <option value={timezoneName}>{timezoneName}</option>);
+        // return <select>{timezoneOptions}</select>
     }
 
     private readonly handleClick = () => {
@@ -258,14 +299,14 @@ export class DateInput extends PureComponent<DateInputProps, DateInputState> {
         this.setState({
             isOpen: false
         }, () => {
-            this.props.onChange(this.state.transientDate);
+            this.props.onChange(this.state.transientDate ? this.state.transientDate.utc().toDate() : null);
         });
     }
 
-    private readonly handleChange = (value: Moment | string) => {
+    private readonly handleChange = (value: Moment | string) => {
         const momentVal: Moment = isMoment(value) ? value : moment(value);
         this.setState({
-            transientDate: momentVal.toDate()
+            transientDate: momentVal
         });
     }
 

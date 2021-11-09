@@ -145,8 +145,8 @@ class NodePropertyConversionService
     protected function convertDateTime($rawValue)
     {
         if ($rawValue !== '') {
-            $result = \DateTime::createFromFormat(\DateTime::W3C, $rawValue);
-            $result->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+            $result = \DateTime::createFromFormat(\DateTimeInterface::W3C, $rawValue);
+//            $result->setTimezone(new \DateTimeZone(date_default_timezone_get()));
 
             return $result;
         }
